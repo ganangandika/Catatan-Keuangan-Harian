@@ -391,6 +391,9 @@ public class MainActivity extends Activity {
                 ? "Edit Transaksi"
                 : "Tambah Transaksi";
 
+        // Perbaikan: simpan tanggal dalam variabel final.
+        final String tanggalSimpan = tanggalAwal;
+
         new AlertDialog.Builder(this)
                 .setTitle(judul)
                 .setView(form)
@@ -424,20 +427,20 @@ public class MainActivity extends Activity {
                         if (editMode) {
                             int result = db.ubah(
                                     editId, jenis, kat,
-                                    value, cat, tanggalAwal);
+                                    value, cat, tanggalSimpan);
 
                             berhasil = result > 0;
 
                         } else {
                             long result = db.tambah(
                                     jenis, kat, value,
-                                    cat, tanggalAwal);
+                                    cat, tanggalSimpan);
 
                             berhasil = result > 0;
                         }
 
                         if (berhasil) {
-                            bulan = tanggalAwal.substring(0, 7);
+                            bulan = tanggalSimpan.substring(0, 7);
                             refresh();
 
                             Toast.makeText(this,
