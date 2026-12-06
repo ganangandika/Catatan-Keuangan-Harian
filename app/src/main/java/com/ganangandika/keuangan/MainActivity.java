@@ -5,162 +5,195 @@ import android.app.*;
 import android.os.Bundle;
 import android.content.*;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 import java.text.*;
 import java.util.*;
-import java.io.*;
 
 public class MainActivity extends Activity {
 
     DbHelper db;
     LinearLayout root, daftar;
-    TextView saldo, masuk, keluar, bulanLabel;
+    TextView saldo, masuk, keluar;
+    String bulan;
 
-    String bulan = new SimpleDateFormat("yyyy-MM", Locale.US)
-            .format(new Date());
+    final int navy = 0xFF172B4D;
+    final int green = 0xFF16A36A;
+    final int red = 0xFFE05252;
+    final int bgColor = 0xFFF4F6FA;
+    final int muted = 0xFF7B8798;
 
-    int navy = 0xFF17324D;
-    int green = 0xFF16865B;
-    int red = 0xFFD65353;
-    int pale = 0xFFF3F6FA;
+    final String[] pengeluaran = {
+        "Makanan", "Transportasi", "Belanja",
+        "Tagihan", "Kesehatan", "Hiburan", "Lainnya"
+    };
+
+    final String[] pemasukan = {
+        "Gaji", "Usaha", "Bonus",
+        "Hadiah", "Investasi", "Lainnya"
+    };
 
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
         db = new DbHelper(this);
+        bulan = new SimpleDateFormat(
+            "yyyy-MM", Locale.US).format(new Date());
+
         getWindow().setStatusBarColor(navy);
-        getWindow().setNavigationBarColor(navy);
+        getWindow().setNavigationBarColor(Color.WHITE);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+
         render();
     }
 
     int dp(float n) {
-        return (int)(n * getResources().getDisplayMetrics().density);
+        return (int)(n * getResources()
+            .getDisplayMetrics().density);
     }
 
-    TextView text(String s, int size, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(null, Typeface.BOLD);
-        return t;
-    }
-
-    GradientDrawable bg(int color, int radius) {
+    GradientDrawable shape(int color, int radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(dp(radius));
         return d;
     }
 
-    String rupiah(double n) {
+    TextView label(String value, int size, int color,
+                   boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(null, Typeface.BOLD);
+        return t;
+    }
+
+    String rupiah(double value) {
         NumberFormat f = NumberFormat.getNumberInstance(
-                new Locale("id", "ID"));
+            new Locale("id", "ID"));
         f.setMaximumFractionDigits(0);
-        return "Rp " + f.format(n);
+        return "Rp " + f.format(value);
+    }
+
+    LinearLayout vertical() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    LinearLayout horizontal() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
     }
 
     void render() {
         ScrollView scroll = new ScrollView(this);
-
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        root = vertical();
         root.setPadding(dp(18), dp(18), dp(18), dp(28));
-        root.setBackgroundColor(pale);
-
+        root.setBackgroundColor(bgColor);
         scroll.addView(root);
         setContentView(scroll);
 
-        TextView title = text(
-                "Keuangan Harian", 24, 0xFFFFFFFF, true);
+        LinearLayout header = vertical();
+        header.setPadding(dp(20), dp(22), dp(20), dp(22));
+        header.setBackground(shape(navy, 22));
 
-        LinearLayout header = new LinearLayout(this);
-        header.setPadding(dp(18), dp(22), dp(18), dp(22));
-        header.setBackground(bg(navy, 18));
+        header.addView(label(
+            "FINANCE PRO", 12, 0xFFB9C9DF, true));
+
+        TextView title = label(
+            "Keuangan Harian", 25, Color.WHITE, true);
+        title.setPadding(0, dp(5), 0, dp(5));
         header.addView(title);
+
+        header.addView(label(
+            "Kelola uang dengan lebih mudah.",
+            13, 0xFFD5DFED, false));
 
         root.addView(header);
 
-        LinearLayout monthRow = new LinearLayout(this);
-        monthRow.setGravity(Gravity.CENTER_VERTICAL);
-        monthRow.setPadding(0, dp(18), 0, dp(10));
+        TextView section = label(
+            "Ringkasan Keuangan", 18, navy, true);
+        section.setPadding(0, dp(22), 0, dp(12));
+        root.addView(section);
 
-        bulanLabel = text(
-                "Ringkasan bulan ini", 16, navy, true);
+        LinearLayout summary = vertical();
+        summary.setPadding(dp(18), dp(18), dp(18), dp(18));
+        summary.setBackground(shape(Color.WHITE, 18));
 
-        monthRow.addView(
-                bulanLabel,
-                new LinearLayout.LayoutParams(0, -2, 1));
+        summary.addView(label(
+            "SALDO BERSIH BULAN INI",
+            11, muted, true));
 
-        Button export = button("Ekspor CSV", navy);
-        export.setOnClickListener(v -> ekspor());
-        monthRow.addView(export);
-
-        root.addView(monthRow);
-
-        LinearLayout summary = new LinearLayout(this);
-        summary.setOrientation(LinearLayout.VERTICAL);
-        summary.setPadding(dp(16), dp(16), dp(16), dp(16));
-        summary.setBackground(bg(0xFFFFFFFF, 16));
-
-        saldo = text("", 24, navy, true);
-        masuk = text("", 15, green, true);
-        keluar = text("", 15, red, true);
-
-        summary.addView(text(
-                "SALDO BERSIH BULAN INI",
-                11, 0xFF68798A, true));
-
+        saldo = label(
+            "Rp 0", 27, navy, true);
+        saldo.setPadding(0, dp(8), 0, dp(16));
         summary.addView(saldo);
 
-        LinearLayout pair = new LinearLayout(this);
-        pair.setPadding(0, dp(12), 0, 0);
+        LinearLayout pair = horizontal();
 
-        pair.addView(
-                masuk,
-                new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout incomeBox = vertical();
+        incomeBox.addView(label(
+            "↑ Pemasukan", 12, green, true));
+        masuk = label(
+            "Rp 0", 15, navy, true);
+        masuk.setPadding(0, dp(5), 0, 0);
+        incomeBox.addView(masuk);
 
-        pair.addView(
-                keluar,
-                new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout expenseBox = vertical();
+        expenseBox.addView(label(
+            "↓ Pengeluaran", 12, red, true));
+        keluar = label(
+            "Rp 0", 15, navy, true);
+        keluar.setPadding(0, dp(5), 0, 0);
+        expenseBox.addView(keluar);
+
+        pair.addView(incomeBox,
+            new LinearLayout.LayoutParams(0, -2, 1));
+        pair.addView(expenseBox,
+            new LinearLayout.LayoutParams(0, -2, 1));
 
         summary.addView(pair);
         root.addView(summary);
 
-        Button add = button("+ Tambah Transaksi", green);
+        Button add = new Button(this);
+        add.setText("+  Tambah Transaksi");
+        add.setTextSize(15);
+        add.setTextColor(Color.WHITE);
+        add.setAllCaps(false);
+        add.setTypeface(null, Typeface.BOLD);
+        add.setBackground(shape(green, 15));
 
-        LinearLayout.LayoutParams ap =
-                new LinearLayout.LayoutParams(-1, dp(52));
-
-        ap.topMargin = dp(16);
-        root.addView(add, ap);
+        LinearLayout.LayoutParams addParams =
+            new LinearLayout.LayoutParams(-1, dp(55));
+        addParams.topMargin = dp(17);
+        root.addView(add, addParams);
 
         add.setOnClickListener(v -> dialogTransaksi(-1));
 
-        TextView sub = text(
-                "Riwayat Transaksi", 19, navy, true);
+        LinearLayout historyTitle = horizontal();
+        historyTitle.setPadding(0, dp(25), 0, dp(12));
 
-        sub.setPadding(0, dp(22), 0, dp(10));
-        root.addView(sub);
+        historyTitle.addView(label(
+            "Transaksi Terbaru", 18, navy, true),
+            new LinearLayout.LayoutParams(0, -2, 1));
 
-        daftar = new LinearLayout(this);
-        daftar.setOrientation(LinearLayout.VERTICAL);
+        TextView all = label(
+            "Lihat semua", 12, green, true);
+        historyTitle.addView(all);
+        root.addView(historyTitle);
+
+        daftar = vertical();
         root.addView(daftar);
 
         refresh();
-    }
-
-    Button button(String label, int color) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setTextColor(0xFFFFFFFF);
-        b.setAllCaps(false);
-        b.setTextSize(13);
-        b.setBackground(bg(color, 12));
-        return b;
     }
 
     void refresh() {
@@ -168,10 +201,8 @@ public class MainActivity extends Activity {
         double b = db.total("Pengeluaran", bulan);
 
         saldo.setText(rupiah(a - b));
-        masuk.setText("Masuk\n" + rupiah(a));
-        keluar.setText("Keluar\n" + rupiah(b));
-
-        bulanLabel.setText("Ringkasan: " + bulan);
+        masuk.setText(rupiah(a));
+        keluar.setText(rupiah(b));
 
         daftar.removeAllViews();
 
@@ -185,71 +216,91 @@ public class MainActivity extends Activity {
             String tipe = c.getString(1);
             String kategori = c.getString(2);
             double jumlah = c.getDouble(3);
-            String cat = c.getString(4);
+            String catatan = c.getString(4);
             String tanggal = c.getString(5);
+            String pihak = c.getString(6);
 
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(14), dp(12), dp(14), dp(12));
-            card.setBackground(bg(0xFFFFFFFF, 14));
+            LinearLayout card = vertical();
+            card.setPadding(dp(15), dp(14),
+                dp(15), dp(14));
+            card.setBackground(shape(Color.WHITE, 16));
 
             LinearLayout.LayoutParams cp =
-                    new LinearLayout.LayoutParams(-1, -2);
-
-            cp.bottomMargin = dp(8);
+                new LinearLayout.LayoutParams(-1, -2);
+            cp.bottomMargin = dp(9);
             daftar.addView(card, cp);
 
-            LinearLayout line = new LinearLayout(this);
-            line.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout row = horizontal();
 
-            TextView name = text(
-                    kategori +
-                    (cat == null || cat.isEmpty() ? "" : " • " + cat),
-                    15, navy, true);
+            TextView icon = label(
+                tipe.equals("Pemasukan") ? "+" : "−",
+                22,
+                tipe.equals("Pemasukan") ? green : red,
+                true);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(shape(
+                tipe.equals("Pemasukan")
+                    ? 0xFFE5F6EE : 0xFFFFEEEE, 13));
+            row.addView(icon,
+                new LinearLayout.LayoutParams(dp(43), dp(43)));
 
-            line.addView(
-                    name,
-                    new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout info = vertical();
+            info.setPadding(dp(11), 0, dp(5), 0);
 
-            TextView amount = text(
-                    (tipe.equals("Pemasukan") ? "+ " : "- ")
-                            + rupiah(jumlah),
-                    15,
-                    tipe.equals("Pemasukan") ? green : red,
-                    true);
+            info.addView(label(
+                kategori, 15, navy, true));
 
-            line.addView(amount);
-            card.addView(line);
+            String detail = "";
+            if (pihak != null && !pihak.isEmpty()) {
+                detail = pihak;
+            }
+            if (catatan != null && !catatan.isEmpty()) {
+                if (!detail.isEmpty()) detail += " • ";
+                detail += catatan;
+            }
+            if (detail.isEmpty()) detail = tanggal;
 
-            card.addView(text(
-                    tanggal + " • " + tipe,
-                    12, 0xFF788797, false));
+            info.addView(label(
+                detail, 11, muted, false));
 
-            LinearLayout actions = new LinearLayout(this);
-            actions.setGravity(Gravity.END);
-            actions.setPadding(0, dp(6), 0, 0);
+            row.addView(info,
+                new LinearLayout.LayoutParams(0, -2, 1));
 
-            Button edit = button("Edit", navy);
-            Button del = button("Hapus", 0xFF9AA6B2);
+            TextView amount = label(
+                (tipe.equals("Pemasukan") ? "+" : "-")
+                    + rupiah(jumlah),
+                14,
+                tipe.equals("Pemasukan") ? green : red,
+                true);
+            row.addView(amount);
 
-            LinearLayout.LayoutParams bp =
-                    new LinearLayout.LayoutParams(-2, dp(38));
+            card.addView(row);
 
-            bp.leftMargin = dp(6);
+            LinearLayout actions = horizontal();
+            actions.setGravity(Gravity.RIGHT);
+            actions.setPadding(0, dp(9), 0, 0);
 
-            actions.addView(edit, bp);
-            actions.addView(del, bp);
+            TextView date = label(
+                tanggal, 11, muted, false);
+            actions.addView(date,
+                new LinearLayout.LayoutParams(0, -2, 1));
+
+            Button edit = smallButton("Edit");
+            Button delete = smallButton("Hapus");
+
+            actions.addView(edit);
+            actions.addView(delete);
             card.addView(actions);
 
             edit.setOnClickListener(
-                    v -> dialogTransaksi(id));
+                v -> dialogTransaksi(id));
 
-            del.setOnClickListener(v ->
-                    new AlertDialog.Builder(this)
+            delete.setOnClickListener(v ->
+                new AlertDialog.Builder(this)
                     .setTitle("Hapus transaksi?")
-                    .setMessage("Catatan ini akan dihapus.")
+                    .setMessage("Transaksi ini akan dihapus.")
                     .setNegativeButton("Batal", null)
-                    .setPositiveButton("Hapus", (x, w) -> {
+                    .setPositiveButton("Hapus", (d, w) -> {
                         db.hapus(id);
                         refresh();
                     }).show());
@@ -258,278 +309,259 @@ public class MainActivity extends Activity {
         c.close();
 
         if (count == 0) {
-            TextView empty = text(
-                    "Belum ada transaksi. Tekan tombol Tambah Transaksi untuk mulai mencatat.",
-                    14, 0xFF788797, false);
-
-            empty.setPadding(
-                    dp(10), dp(18), dp(10), dp(18));
-
+            TextView empty = label(
+                "Belum ada transaksi.\n"
+                + "Tekan Tambah Transaksi untuk mulai mencatat.",
+                14, muted, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(25), 0, dp(25));
             daftar.addView(empty);
         }
     }
 
-    void dialogTransaksi(long editId) {
+    Button smallButton(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(10);
+        b.setAllCaps(false);
+        b.setMinHeight(0);
+        b.setMinimumHeight(dp(32));
+        b.setTextColor(navy);
+        b.setBackground(shape(0xFFEFF2F7, 9));
+        return b;
+    }
 
+    void dialogTransaksi(long editId) {
         boolean editMode = editId > 0;
 
         String tipeAwal = "Pengeluaran";
         String kategoriAwal = "";
         String catatanAwal = "";
+        String pihakAwal = "";
         String tanggalAwal = new SimpleDateFormat(
-                "yyyy-MM-dd", Locale.US).format(new Date());
-
+            "yyyy-MM-dd", Locale.US).format(new Date());
         double jumlahAwal = 0;
 
         if (editMode) {
             Cursor c = db.berdasarkanId(editId);
-
             if (c.moveToFirst()) {
                 tipeAwal = c.getString(1);
                 kategoriAwal = c.getString(2);
                 jumlahAwal = c.getDouble(3);
                 catatanAwal = c.getString(4);
                 tanggalAwal = c.getString(5);
-            } else {
-                c.close();
-                Toast.makeText(this,
-                        "Transaksi tidak ditemukan.",
-                        Toast.LENGTH_SHORT).show();
-                return;
+                pihakAwal = c.getString(6);
             }
-
             c.close();
         }
 
-        final String kategoriSebelumnya = kategoriAwal;
+        final String kategoriLama = kategoriAwal;
 
-        LinearLayout form = new LinearLayout(this);
-        form.setPadding(dp(20), dp(8), dp(20), 0);
-        form.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout form = vertical();
+        form.setPadding(dp(20), dp(8), dp(20), dp(5));
+
+        TextView typeLabel = label(
+            "Jenis transaksi", 13, navy, true);
+        form.addView(typeLabel);
 
         Spinner tipe = new Spinner(this);
-
-        ArrayAdapter<String> ta = new ArrayAdapter<>(
-                this,
+        ArrayAdapter<String> typeAdapter =
+            new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Pengeluaran", "Pemasukan"});
-
-        tipe.setAdapter(ta);
-
+        tipe.setAdapter(typeAdapter);
         tipe.setSelection(
-                tipeAwal.equals("Pemasukan") ? 1 : 0);
+            tipeAwal.equals("Pemasukan") ? 1 : 0);
+        form.addView(tipe);
+
+        TextView categoryLabel = label(
+            "Kategori / Sumber", 13, navy, true);
+        categoryLabel.setPadding(0, dp(12), 0, 0);
+        form.addView(categoryLabel);
 
         Spinner kategori = new Spinner(this);
+        form.addView(kategori);
 
-        EditText jumlah = new EditText(this);
-        jumlah.setHint("Jumlah (contoh: 25000)");
+        Button addCategory = smallButton("+ Tambah kategori sendiri");
+        form.addView(addCategory);
+
+        EditText jumlah = field("Jumlah uang (contoh: 50000)");
         jumlah.setInputType(8194);
-
         if (editMode) {
-            jumlah.setText(String.valueOf((long) jumlahAwal));
+            jumlah.setText(String.valueOf((long)jumlahAwal));
         }
+        form.addView(label(
+            "Nominal", 13, navy, true));
+        form.addView(jumlah);
 
-        EditText catatan = new EditText(this);
-        catatan.setHint("Catatan (opsional)");
+        EditText pihak = field(
+            "Nama orang, perusahaan, toko, atau pihak terkait");
+        pihak.setText(pihakAwal);
+        form.addView(label(
+            "Dari / Untuk siapa?", 13, navy, true));
+        form.addView(pihak);
+
+        EditText catatan = field(
+            "Keterangan transaksi atau tujuan penggunaan uang");
+        catatan.setMinLines(2);
+        catatan.setGravity(Gravity.TOP);
         catatan.setText(
-                catatanAwal == null ? "" : catatanAwal);
+            catatanAwal == null ? "" : catatanAwal);
+        form.addView(label(
+            "Keterangan", 13, navy, true));
+        form.addView(catatan);
 
-        String[][] cats = {
-            {"Makanan", "Transportasi", "Belanja",
-             "Tagihan", "Kesehatan", "Hiburan", "Lainnya"},
+        EditText tanggal = field("Tanggal (YYYY-MM-DD)");
+        tanggal.setText(tanggalAwal);
+        form.addView(label(
+            "Tanggal", 13, navy, true));
+        form.addView(tanggal);
 
-            {"Gaji", "Usaha", "Bonus",
-             "Hadiah", "Investasi", "Lainnya"}
-        };
+        final ArrayList<String> daftarKategori =
+            new ArrayList<>();
 
-        Runnable fill = () -> {
-            String[] arr =
-                    cats[tipe.getSelectedItemPosition()];
+        Runnable loadCategories = () -> {
+            String jenis = tipe.getSelectedItem().toString();
+            daftarKategori.clear();
 
-            ArrayAdapter<String> adapter =
-                    new ArrayAdapter<>(
-                            this,
-                            android.R.layout.simple_spinner_dropdown_item,
-                            arr);
+            String[] dasar = jenis.equals("Pemasukan")
+                ? pemasukan : pengeluaran;
 
-            kategori.setAdapter(adapter);
+            for (String s : dasar) {
+                daftarKategori.add(s);
+            }
 
-            for (int i = 0; i < arr.length; i++) {
-                if (arr[i].equals(kategoriSebelumnya)) {
-                    kategori.setSelection(i);
-                    break;
+            Cursor cc = db.semuaKategori(jenis);
+            while (cc.moveToNext()) {
+                String nama = cc.getString(0);
+                if (!daftarKategori.contains(nama)) {
+                    daftarKategori.add(nama);
                 }
             }
+            cc.close();
+
+            ArrayAdapter<String> adapter =
+                new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    daftarKategori);
+            kategori.setAdapter(adapter);
+
+            int pos = daftarKategori.indexOf(kategoriLama);
+            if (pos >= 0) kategori.setSelection(pos);
         };
 
         tipe.setOnItemSelectedListener(
-                new android.widget.AdapterView.OnItemSelectedListener() {
+            new AdapterView.OnItemSelectedListener() {
+                public void onNothingSelected(
+                    AdapterView<?> p) {}
 
-            public void onNothingSelected(
-                    android.widget.AdapterView<?> p) {}
+                public void onItemSelected(
+                    AdapterView<?> p, View v,
+                    int position, long id) {
+                    loadCategories.run();
+                }
+            });
 
-            public void onItemSelected(
-                    android.widget.AdapterView<?> p,
-                    View v, int pos, long id) {
-
-                fill.run();
-            }
-        });
-
-        form.addView(text(
-                "Jenis transaksi", 13, navy, true));
-        form.addView(tipe);
-
-        form.addView(text(
-                "Kategori", 13, navy, true));
-        form.addView(kategori);
-
-        form.addView(jumlah);
-        form.addView(catatan);
-
-        String judul = editMode
-                ? "Edit Transaksi"
-                : "Tambah Transaksi";
-
-        // Perbaikan: simpan tanggal dalam variabel final.
-        final String tanggalSimpan = tanggalAwal;
-
-        new AlertDialog.Builder(this)
-                .setTitle(judul)
-                .setView(form)
+        addCategory.setOnClickListener(v -> {
+            EditText input = field("Nama kategori baru");
+            new AlertDialog.Builder(this)
+                .setTitle("Tambah kategori")
+                .setView(input)
                 .setNegativeButton("Batal", null)
                 .setPositiveButton("Simpan", (d, w) -> {
+                    String nama = input.getText()
+                        .toString().trim();
 
+                    if (nama.isEmpty()) {
+                        Toast.makeText(this,
+                            "Nama kategori belum diisi.",
+                            Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    db.tambahKategori(
+                        tipe.getSelectedItem().toString(), nama);
+                    loadCategories.run();
+
+                    int pos = daftarKategori.indexOf(nama);
+                    if (pos >= 0) kategori.setSelection(pos);
+                }).show();
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(editMode
+                ? "Edit Transaksi" : "Transaksi Baru")
+            .setView(form)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan", null)
+            .create();
+
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
                     try {
                         String raw = jumlah.getText()
-                                .toString()
-                                .replace(".", "")
-                                .replace(",", "")
-                                .trim();
+                            .toString().replace(".", "")
+                            .replace(",", "").trim();
 
                         double value = Double.parseDouble(raw);
-
-                        if (value <= 0) {
-                            throw new Exception();
-                        }
+                        if (value <= 0) throw new Exception();
 
                         String jenis =
-                                tipe.getSelectedItem().toString();
-
+                            tipe.getSelectedItem().toString();
                         String kat =
-                                kategori.getSelectedItem().toString();
-
+                            kategori.getSelectedItem().toString();
                         String cat =
-                                catatan.getText().toString().trim();
+                            catatan.getText().toString().trim();
+                        String namaPihak =
+                            pihak.getText().toString().trim();
+                        String tgl =
+                            tanggal.getText().toString().trim();
 
-                        boolean berhasil;
-
-                        if (editMode) {
-                            int result = db.ubah(
-                                    editId, jenis, kat,
-                                    value, cat, tanggalSimpan);
-
-                            berhasil = result > 0;
-
-                        } else {
-                            long result = db.tambah(
-                                    jenis, kat, value,
-                                    cat, tanggalSimpan);
-
-                            berhasil = result > 0;
+                        if (!tgl.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                            Toast.makeText(this,
+                                "Format tanggal harus YYYY-MM-DD.",
+                                Toast.LENGTH_LONG).show();
+                            return;
                         }
 
-                        if (berhasil) {
-                            bulan = tanggalSimpan.substring(0, 7);
+                        boolean ok;
+                        if (editMode) {
+                            ok = db.ubah(editId, jenis, kat,
+                                value, cat, tgl, namaPihak) > 0;
+                        } else {
+                            ok = db.tambah(jenis, kat,
+                                value, cat, tgl, namaPihak) > 0;
+                        }
+
+                        if (ok) {
+                            bulan = tgl.substring(0, 7);
                             refresh();
-
-                            Toast.makeText(this,
-                                    editMode
-                                    ? "Transaksi berhasil diperbarui."
-                                    : "Transaksi berhasil disimpan.",
-                                    Toast.LENGTH_SHORT).show();
-
+                            dialog.dismiss();
                         } else {
                             Toast.makeText(this,
-                                    "Gagal menyimpan transaksi.",
-                                    Toast.LENGTH_LONG).show();
+                                "Transaksi gagal disimpan.",
+                                Toast.LENGTH_LONG).show();
                         }
 
                     } catch (Exception e) {
                         Toast.makeText(this,
-                                "Masukkan jumlah yang benar dan lebih dari nol.",
-                                Toast.LENGTH_LONG).show();
+                            "Masukkan nominal yang benar.",
+                            Toast.LENGTH_LONG).show();
                     }
+                });
+        });
 
-                }).show();
+        dialog.show();
     }
 
-    void ekspor() {
-        StringBuilder csv = new StringBuilder(
-                "Tanggal,Jenis,Kategori,Jumlah,Catatan\n");
-
-        Cursor c = db.semua();
-
-        while (c.moveToNext()) {
-            csv.append(c.getString(5))
-                    .append(",")
-                    .append(c.getString(1))
-                    .append(",")
-                    .append(c.getString(2))
-                    .append(",")
-                    .append(c.getDouble(3))
-                    .append(",\"")
-                    .append(c.getString(4) == null
-                            ? ""
-                            : c.getString(4).replace("\"", "\"\""))
-                    .append("\"\n");
-        }
-
-        c.close();
-
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("text/csv");
-        i.putExtra(
-                Intent.EXTRA_TITLE,
-                "catatan-keuangan.csv");
-
-        pendingCsv = csv.toString();
-        startActivityForResult(i, 44);
-    }
-
-    String pendingCsv = "";
-
-    @Override
-    protected void onActivityResult(
-            int requestCode, int resultCode, Intent data) {
-
-        super.onActivityResult(
-                requestCode, resultCode, data);
-
-        if (requestCode == 44 &&
-                resultCode == RESULT_OK &&
-                data != null) {
-
-            try (OutputStream out =
-                    getContentResolver().openOutputStream(
-                            data.getData())) {
-
-                if (out == null) {
-                    throw new IOException();
-                }
-
-                out.write(pendingCsv.getBytes("UTF-8"));
-
-                Toast.makeText(this,
-                        "File CSV berhasil disimpan.",
-                        Toast.LENGTH_LONG).show();
-
-            } catch (Exception e) {
-                Toast.makeText(this,
-                        "Gagal menyimpan CSV.",
-                        Toast.LENGTH_LONG).show();
-            }
-        }
+    EditText field(String hint) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setTextSize(14);
+        e.setSingleLine(false);
+        e.setPadding(dp(12), dp(9), dp(12), dp(9));
+        e.setBackground(shape(0xFFF0F3F8, 11));
+        return e;
     }
 }
