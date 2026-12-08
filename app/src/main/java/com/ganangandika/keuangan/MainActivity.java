@@ -1,4 +1,3 @@
-
 package com.ganangandika.keuangan;
 
 import android.app.*;
@@ -91,6 +90,20 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         return l;
+    }
+
+    String tanggalTampil(String tanggal) {
+        try {
+            SimpleDateFormat sumber =
+                new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            Date date = sumber.parse(tanggal);
+            SimpleDateFormat tujuan =
+                new SimpleDateFormat("EEEE, dd MMMM yyyy",
+                    new Locale("id", "ID"));
+            return tujuan.format(date);
+        } catch (Exception e) {
+            return tanggal;
+        }
     }
 
     void render() {
@@ -186,8 +199,9 @@ public class MainActivity extends Activity {
             new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView all = label(
-            "Lihat semua", 12, green, true);
+            "Lihat rekap", 12, green, true);
         historyTitle.addView(all);
+        all.setOnClickListener(v -> dialogPilihRekap());
         root.addView(historyTitle);
 
         daftar = vertical();
@@ -258,7 +272,7 @@ public class MainActivity extends Activity {
                 if (!detail.isEmpty()) detail += " • ";
                 detail += catatan;
             }
-            if (detail.isEmpty()) detail = tanggal;
+            if (detail.isEmpty()) detail = tanggalTampil(tanggal);
 
             info.addView(label(
                 detail, 11, muted, false));
@@ -281,7 +295,7 @@ public class MainActivity extends Activity {
             actions.setPadding(0, dp(9), 0, 0);
 
             TextView date = label(
-                tanggal, 11, muted, false);
+                tanggalTampil(tanggal), 11, muted, false);
             actions.addView(date,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
@@ -317,6 +331,87 @@ public class MainActivity extends Activity {
             empty.setPadding(0, dp(25), 0, dp(25));
             daftar.addView(empty);
         }
+    }
+
+    void dialogPilihRekap() {
+        String[] pilihan = {
+            "Rekap Harian", "Rekap Bulanan", "Rekap Tahunan"
+        };
+
+        new AlertDialog.Builder(this)
+            .setTitle("Pilih jenis rekap")
+            .setItems(pilihan, (dialog, which) -> {
+                Calendar cal = Calendar.getInstance();
+                new DatePickerDialog(this, (view, year, month, day) -> {
+                    Calendar dipilih = Calendar.getInstance();
+                    dipilih.set(year, month, day);
+                    tampilkanRekap(which, dipilih);
+                }, cal.get(Calendar.YEAR),
+                   cal.get(Calendar.MONTH),
+                   cal.get(Calendar.DAY_OF_MONTH)).show();
+            }).show();
+    }
+
+    void tampilkanRekap(int mode, Calendar cal) {
+        String kunci;
+        String judul;
+        SimpleDateFormat fmt;
+
+        if (mode == 0) {
+            fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            kunci = fmt.format(cal.getTime());
+            judul = "Rekap " + tanggalTampil(kunci);
+        } else if (mode == 1) {
+            fmt = new SimpleDateFormat("yyyy-MM", Locale.US);
+            kunci = fmt.format(cal.getTime());
+            judul = "Rekap Bulan " +
+                new SimpleDateFormat("MMMM yyyy",
+                    new Locale("id", "ID")).format(cal.getTime());
+        } else {
+            fmt = new SimpleDateFormat("yyyy", Locale.US);
+            kunci = fmt.format(cal.getTime());
+            judul = "Rekap Tahun " + kunci;
+        }
+
+        double totalMasuk = 0;
+        double totalKeluar = 0;
+        int jumlahTransaksi = 0;
+
+        Cursor c = db.semua();
+        while (c.moveToNext()) {
+            String tipe = c.getString(1);
+            double nominal = c.getDouble(3);
+            String tanggal = c.getString(5);
+
+            if (tanggal == null) continue;
+
+            boolean cocok;
+            if (mode == 0) cocok = tanggal.equals(kunci);
+            else if (mode == 1) cocok = tanggal.startsWith(kunci);
+            else cocok = tanggal.startsWith(kunci);
+
+            if (cocok) {
+                jumlahTransaksi++;
+                if ("Pemasukan".equals(tipe)) totalMasuk += nominal;
+                else if ("Pengeluaran".equals(tipe)) totalKeluar += nominal;
+            }
+        }
+        c.close();
+
+        String isi =
+            "Total pemasukan\n" + rupiah(totalMasuk) +
+            "\n\nTotal pengeluaran\n" + rupiah(totalKeluar) +
+            "\n\nSaldo bersih\n" + rupiah(totalMasuk - totalKeluar) +
+            "\n\nJumlah transaksi: " + jumlahTransaksi;
+
+        TextView hasil = label(isi, 16, navy, false);
+        hasil.setPadding(dp(22), dp(18), dp(22), dp(18));
+
+        new AlertDialog.Builder(this)
+            .setTitle(judul)
+            .setView(hasil)
+            .setPositiveButton("Tutup", null)
+            .show();
     }
 
     Button smallButton(String text) {
