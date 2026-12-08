@@ -1,4 +1,3 @@
-
 package com.ganangandika.keuangan;
 
 import android.content.ContentValues;
@@ -8,194 +7,70 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 public class DbHelper extends SQLiteOpenHelper {
+    private static final String DB="keuangan.db";
+    private static final int VERSION=4;
+    private static final String TX="transaksi", CAT="kategori_custom", ACC="rekening";
+    public DbHelper(Context c){super(c,DB,null,VERSION);}
 
-    private static final String DATABASE_NAME = "keuangan.db";
-    private static final int DATABASE_VERSION = 3;
-    private static final String TABLE = "transaksi";
-    private static final String TABLE_KATEGORI = "kategori_custom";
-
-    public DbHelper(Context context) {
-        super(context, DATABASE_NAME, null, DATABASE_VERSION);
+    @Override public void onCreate(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE "+ACC+" (id INTEGER PRIMARY KEY AUTOINCREMENT,nama TEXT NOT NULL,jenis TEXT NOT NULL,saldo_awal REAL NOT NULL DEFAULT 0)");
+        ContentValues a=new ContentValues(); a.put("nama","Tunai"); a.put("jenis","Uang Tunai"); a.put("saldo_awal",0);
+        db.insert(ACC,null,a);
+        db.execSQL("CREATE TABLE "+TX+" (id INTEGER PRIMARY KEY AUTOINCREMENT,tipe TEXT NOT NULL,kategori TEXT NOT NULL,jumlah REAL NOT NULL,catatan TEXT,tanggal TEXT NOT NULL,pihak TEXT NOT NULL DEFAULT '',rekening_id INTEGER NOT NULL DEFAULT 1)");
+        createCategory(db); indexes(db);
     }
-
-    @Override
-    public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE " + TABLE + " (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
-                "tipe TEXT NOT NULL," +
-                "kategori TEXT NOT NULL," +
-                "jumlah REAL NOT NULL," +
-                "catatan TEXT," +
-                "tanggal TEXT NOT NULL," +
-                "pihak TEXT NOT NULL DEFAULT '')");
-
-        buatTabelKategori(db);
-        buatIndex(db);
+    private void createCategory(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE IF NOT EXISTS "+CAT+" (id INTEGER PRIMARY KEY AUTOINCREMENT,tipe TEXT NOT NULL,nama TEXT NOT NULL COLLATE NOCASE,UNIQUE(tipe,nama))");
     }
-
-    private void buatTabelKategori(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_KATEGORI + " (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
-                "tipe TEXT NOT NULL," +
-                "nama TEXT NOT NULL COLLATE NOCASE," +
-                "UNIQUE(tipe, nama))");
+    private void indexes(SQLiteDatabase db){
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_date ON "+TX+"(tanggal)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tx_account ON "+TX+"(rekening_id)");
     }
-
-    @Override
-    public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 3) {
-            db.execSQL("ALTER TABLE " + TABLE +
-                    " ADD COLUMN pihak TEXT NOT NULL DEFAULT ''");
+    @Override public void onUpgrade(SQLiteDatabase db,int oldV,int newV){
+        if(oldV<3) db.execSQL("ALTER TABLE "+TX+" ADD COLUMN pihak TEXT NOT NULL DEFAULT ''");
+        if(oldV<4){
+            db.execSQL("CREATE TABLE "+ACC+" (id INTEGER PRIMARY KEY AUTOINCREMENT,nama TEXT NOT NULL,jenis TEXT NOT NULL,saldo_awal REAL NOT NULL DEFAULT 0)");
+            ContentValues a=new ContentValues();a.put("nama","Tunai");a.put("jenis","Uang Tunai");a.put("saldo_awal",0);db.insert(ACC,null,a);
+            db.execSQL("ALTER TABLE "+TX+" ADD COLUMN rekening_id INTEGER NOT NULL DEFAULT 1");
         }
-
-        buatTabelKategori(db);
-        buatIndex(db);
+        createCategory(db);indexes(db);
     }
-
-    private void buatIndex(SQLiteDatabase db) {
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_transaksi_tanggal " +
-                "ON " + TABLE + "(tanggal)");
-
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_transaksi_tipe_tanggal " +
-                "ON " + TABLE + "(tipe, tanggal)");
+    private ContentValues txValues(String t,String k,double n,String note,String date,String party,long acc){
+        ContentValues v=new ContentValues();v.put("tipe",t);v.put("kategori",k);v.put("jumlah",n);v.put("catatan",note);v.put("tanggal",date);v.put("pihak",party==null?"":party);v.put("rekening_id",acc);return v;
     }
-
-    private ContentValues buatValues(
-            String tipe,
-            String kategori,
-            double jumlah,
-            String catatan,
-            String tanggal,
-            String pihak) {
-
-        ContentValues values = new ContentValues();
-        values.put("tipe", tipe);
-        values.put("kategori", kategori);
-        values.put("jumlah", jumlah);
-        values.put("catatan", catatan);
-        values.put("tanggal", tanggal);
-        values.put("pihak", pihak == null ? "" : pihak);
-        return values;
+    public Cursor semua(){return getReadableDatabase().rawQuery("SELECT id,tipe,kategori,jumlah,catatan,tanggal,pihak,rekening_id FROM "+TX+" ORDER BY tanggal DESC,id DESC",null);}
+    public Cursor berdasarkanId(long id){return getReadableDatabase().rawQuery("SELECT id,tipe,kategori,jumlah,catatan,tanggal,pihak,rekening_id FROM "+TX+" WHERE id=?",new String[]{""+id});}
+    public long tambah(String t,String k,double n,String note,String date,String party,long acc){return getWritableDatabase().insert(TX,null,txValues(t,k,n,note,date,party,acc));}
+    public int ubah(long id,String t,String k,double n,String note,String date,String party,long acc){return getWritableDatabase().update(TX,txValues(t,k,n,note,date,party,acc),"id=?",new String[]{""+id});}
+    public void hapus(long id){getWritableDatabase().delete(TX,"id=?",new String[]{""+id});}
+    public Cursor semuaRekening(){return getReadableDatabase().rawQuery("SELECT id,nama,jenis,saldo_awal FROM "+ACC+" ORDER BY id",null);}
+    public long tambahRekening(String n,String j,double s){ContentValues v=new ContentValues();v.put("nama",n);v.put("jenis",j);v.put("saldo_awal",s);return getWritableDatabase().insert(ACC,null,v);}
+    public int ubahRekening(long id,String n,String j,double s){ContentValues v=new ContentValues();v.put("nama",n);v.put("jenis",j);v.put("saldo_awal",s);return getWritableDatabase().update(ACC,v,"id=?",new String[]{""+id});}
+    public boolean hapusRekening(long id){
+        Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM "+TX+" WHERE rekening_id=?",new String[]{""+id});c.moveToFirst();boolean used=c.getInt(0)>0;c.close();
+        Cursor a=semuaRekening();int count=a.getCount();a.close();if(used||count<=1)return false;
+        getWritableDatabase().delete(ACC,"id=?",new String[]{""+id});return true;
     }
-
-    public long tambah(
-            String tipe,
-            String kategori,
-            double jumlah,
-            String catatan,
-            String tanggal) {
-
-        return tambah(tipe, kategori, jumlah, catatan, tanggal, "");
+    public double saldoRekening(long id){
+        Cursor c=getReadableDatabase().rawQuery("SELECT saldo_awal+COALESCE((SELECT SUM(CASE WHEN tipe='Pemasukan' THEN jumlah ELSE -jumlah END) FROM "+TX+" WHERE rekening_id=?),0) FROM "+ACC+" WHERE id=?",new String[]{""+id,""+id});
+        double v=0;if(c.moveToFirst())v=c.getDouble(0);c.close();return v;
     }
-
-    public long tambah(
-            String tipe,
-            String kategori,
-            double jumlah,
-            String catatan,
-            String tanggal,
-            String pihak) {
-
-        SQLiteDatabase db = getWritableDatabase();
-        return db.insert(TABLE, null,
-                buatValues(tipe, kategori, jumlah, catatan, tanggal, pihak));
+    public double saldoSemua(){
+        Cursor c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(saldo_awal),0) FROM "+ACC,null);double v=0;if(c.moveToFirst())v=c.getDouble(0);c.close();
+        c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(CASE WHEN tipe='Pemasukan' THEN jumlah ELSE -jumlah END),0) FROM "+TX,null);if(c.moveToFirst())v+=c.getDouble(0);c.close();return v;
     }
-
-    public int ubah(
-            long id,
-            String tipe,
-            String kategori,
-            double jumlah,
-            String catatan,
-            String tanggal) {
-
-        return ubah(id, tipe, kategori, jumlah, catatan, tanggal, "");
+    public double total(String tipe,String period){
+        String op=period.length()==10?"=":"LIKE";String value=period.length()==10?period:period+"%";
+        Cursor c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(jumlah),0) FROM "+TX+" WHERE tipe=? AND tanggal "+op+" ?",new String[]{tipe,value});
+        double v=0;if(c.moveToFirst())v=c.getDouble(0);c.close();return v;
     }
-
-    public int ubah(
-            long id,
-            String tipe,
-            String kategori,
-            double jumlah,
-            String catatan,
-            String tanggal,
-            String pihak) {
-
-        SQLiteDatabase db = getWritableDatabase();
-        return db.update(TABLE,
-                buatValues(tipe, kategori, jumlah, catatan, tanggal, pihak),
-                "id=?",
-                new String[]{String.valueOf(id)});
+    public int jumlahPeriode(String period){
+        String op=period.length()==10?"=":"LIKE";String value=period.length()==10?period:period+"%";
+        Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM "+TX+" WHERE tanggal "+op+" ?",new String[]{value});c.moveToFirst();int n=c.getInt(0);c.close();return n;
     }
-
-    public void hapus(long id) {
-        SQLiteDatabase db = getWritableDatabase();
-        db.delete(TABLE, "id=?", new String[]{String.valueOf(id)});
+    public long tambahKategori(String t,String n){
+        if(n==null||n.trim().isEmpty())return -1;ContentValues v=new ContentValues();v.put("tipe",t);v.put("nama",n.trim());
+        return getWritableDatabase().insertWithOnConflict(CAT,null,v,SQLiteDatabase.CONFLICT_IGNORE);
     }
-
-    public Cursor semua() {
-        SQLiteDatabase db = getReadableDatabase();
-        return db.rawQuery(
-                "SELECT id,tipe,kategori,jumlah,catatan,tanggal,pihak " +
-                "FROM " + TABLE +
-                " ORDER BY tanggal DESC,id DESC",
-                null);
-    }
-
-    public Cursor semuaBulan(String bulan) {
-        SQLiteDatabase db = getReadableDatabase();
-        return db.rawQuery(
-                "SELECT id,tipe,kategori,jumlah,catatan,tanggal,pihak " +
-                "FROM " + TABLE +
-                " WHERE tanggal LIKE ? ORDER BY tanggal DESC,id DESC",
-                new String[]{bulan + "%"});
-    }
-
-    public Cursor berdasarkanId(long id) {
-        SQLiteDatabase db = getReadableDatabase();
-        return db.rawQuery(
-                "SELECT id,tipe,kategori,jumlah,catatan,tanggal,pihak " +
-                "FROM " + TABLE + " WHERE id=?",
-                new String[]{String.valueOf(id)});
-    }
-
-    public double total(String tipe, String bulan) {
-        SQLiteDatabase db = getReadableDatabase();
-        Cursor cursor = db.rawQuery(
-                "SELECT SUM(jumlah) FROM " + TABLE +
-                " WHERE tipe=? AND tanggal LIKE ?",
-                new String[]{tipe, bulan + "%"});
-
-        double hasil = 0;
-        if (cursor.moveToFirst()) {
-            hasil = cursor.getDouble(0);
-        }
-        cursor.close();
-        return hasil;
-    }
-
-    public long tambahKategori(String tipe, String nama) {
-        if (nama == null || nama.trim().isEmpty()) {
-            return -1;
-        }
-
-        ContentValues values = new ContentValues();
-        values.put("tipe", tipe);
-        values.put("nama", nama.trim());
-
-        SQLiteDatabase db = getWritableDatabase();
-        return db.insertWithOnConflict(
-                TABLE_KATEGORI,
-                null,
-                values,
-                SQLiteDatabase.CONFLICT_IGNORE);
-    }
-
-    public Cursor semuaKategori(String tipe) {
-        SQLiteDatabase db = getReadableDatabase();
-        return db.rawQuery(
-                "SELECT nama FROM " + TABLE_KATEGORI +
-                " WHERE tipe=? ORDER BY nama COLLATE NOCASE ASC",
-                new String[]{tipe});
-    }
+    public Cursor semuaKategori(String t){return getReadableDatabase().rawQuery("SELECT nama FROM "+CAT+" WHERE tipe=? ORDER BY nama COLLATE NOCASE",new String[]{t});}
 }
