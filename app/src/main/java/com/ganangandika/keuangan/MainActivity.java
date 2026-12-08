@@ -4,6 +4,9 @@ import android.app.*;
 import android.os.Bundle;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
@@ -51,7 +54,7 @@ public class MainActivity extends Activity {
         TextView logo=txt("◈",25,0xFF8FC5FF,true);brand.addView(logo);
         LinearLayout brandText=vertical();brandText.setPadding(dp(8),0,0,0);
         brandText.addView(txt("KEUANGAN HARIAN",11,0xFFD8E9FF,true));
-        brandText.addView(txt("Atur uang, lebih tenang",10,0xFFAAC5E8,false));
+        brandText.addView(txt("GANANG ANDIKA",10,0xFFAAC5E8,true));
         brand.addView(brandText);head.addView(brand);
         TextView heading=txt(p,25,Color.WHITE,true);heading.setPadding(0,dp(15),0,0);head.addView(heading);
         root.addView(head);
@@ -98,6 +101,25 @@ public class MainActivity extends Activity {
         b.setBackground(shape(0xFFEDF1F7,8));return b;
     }
 
+
+    void percentageCard(double income,double expense){
+        double total=income+expense;
+        int incomePct=total<=0?0:(int)Math.round(income/total*100.0);
+        int expensePct=total<=0?0:100-incomePct;
+        LinearLayout content=horizontal();
+        DonutView donut=new DonutView(this,incomePct,expensePct);
+        content.addView(donut,new LinearLayout.LayoutParams(dp(116),dp(116)));
+        LinearLayout legend=vertical();legend.setPadding(dp(14),0,0,0);
+        legend.addView(txt("Komposisi arus uang",13,ink,true));
+        TextView in=txt("●  Pemasukan  "+incomePct+"%",12,green,true);
+        in.setPadding(0,dp(9),0,dp(5));legend.addView(in);
+        TextView out=txt("●  Pengeluaran  "+expensePct+"%",12,red,true);
+        out.setPadding(0,dp(5),0,dp(8));legend.addView(out);
+        legend.addView(txt("Total tercatat: "+money(total),10,muted,false));
+        content.addView(legend,new LinearLayout.LayoutParams(0,-2,1));
+        card(content);
+    }
+
     void dashboard(){
         String month=new SimpleDateFormat("yyyy-MM",Locale.US).format(new Date());
         TextView date=txt(new SimpleDateFormat("EEEE, dd MMMM yyyy",new Locale("id","ID")).format(new Date()),12,muted,false);
@@ -116,6 +138,9 @@ public class MainActivity extends Activity {
         b.addView(txt(money(db.total("Pengeluaran",month)),14,Color.WHITE,true));
         pair.addView(a,new LinearLayout.LayoutParams(0,-2,1));pair.addView(b,new LinearLayout.LayoutParams(0,-2,1));hero.addView(pair);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.bottomMargin=dp(8);body.addView(hero,hp);
+
+        title("Persentase pemasukan & pengeluaran");
+        percentageCard(db.total("Pemasukan",month),db.total("Pengeluaran",month));
 
         title("Aksi cepat");LinearLayout quick=horizontal();
         Button inc=btn("＋ Pemasukan",()->transactionDialog(0,"Pemasukan"));inc.setBackground(shape(0xFF138B68,14));
@@ -228,48 +253,164 @@ public class MainActivity extends Activity {
         if(edit){Cursor c=db.berdasarkanId(id);if(c.moveToFirst()){
             type0=c.getString(1);cat0=c.getString(2);amount0=c.getDouble(3);note0=c.getString(4);
             date0=c.getString(5);party0=c.getString(6);account0=c.getLong(7);}c.close();}
-        LinearLayout f=vertical();Spinner type=new Spinner(this);
+
+        LinearLayout f=vertical();
+        f.setPadding(dp(18),dp(8),dp(18),dp(8));
+        f.setBackgroundColor(Color.WHITE);
+
+        TextView intro=txt(edit?"Perbarui detail transaksi":"Isi detail transaksi keuangan",12,muted,false);
+        intro.setPadding(0,0,0,dp(12));f.addView(intro);
+
+        Spinner type=new Spinner(this);
         type.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Pengeluaran","Pemasukan"}));
-        type.setSelection(type0.equals("Pemasukan")?1:0);f.addView(txt("Jenis transaksi",12,ink,true));f.addView(type);
-        Spinner cat=new Spinner(this);ArrayList<String> cats=new ArrayList<>();final String[] selectedCategory={cat0};
-        Runnable load=()->{cats.clear();cats.addAll(Arrays.asList(type.getSelectedItem().toString().equals("Pemasukan")?incomeCats:expenseCats));
-            Cursor c=db.semuaKategori(type.getSelectedItem().toString());while(c.moveToNext())if(!cats.contains(c.getString(0)))cats.add(c.getString(0));c.close();
+        type.setSelection(type0.equals("Pemasukan")?1:0);
+        styleSpinner(type);
+        addFormLabel(f,"Jenis transaksi");
+        f.addView(type,formParams());
+
+        Spinner cat=new Spinner(this);ArrayList<String> cats=new ArrayList<>();
+        final String[] selectedCategory={cat0};
+        Runnable load=()->{
+            cats.clear();
+            cats.addAll(Arrays.asList(type.getSelectedItem().toString().equals("Pemasukan")?incomeCats:expenseCats));
+            Cursor c=db.semuaKategori(type.getSelectedItem().toString());
+            while(c.moveToNext())if(!cats.contains(c.getString(0)))cats.add(c.getString(0));
+            c.close();
             cat.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,cats));
-            int ix=cats.indexOf(selectedCategory[0]);if(ix>=0)cat.setSelection(ix);};
+            int ix=cats.indexOf(selectedCategory[0]);if(ix>=0)cat.setSelection(ix);
+        };
         type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?>p){}
             public void onItemSelected(AdapterView<?>p,View v,int x,long l){load.run();}
         });
-        f.addView(txt("Kategori",12,ink,true));f.addView(cat);
-        Button addCat=small("+ Tambah kategori");f.addView(addCat);
-        addCat.setOnClickListener(v->{EditText e=field("Nama kategori");
-            new AlertDialog.Builder(this).setTitle("Kategori baru").setView(e).setNegativeButton("Batal",null)
-                .setPositiveButton("Simpan",(d,w)->{selectedCategory[0]=e.getText().toString().trim();
-                    db.tambahKategori(type.getSelectedItem().toString(),selectedCategory[0]);load.run();}).show();});
-        EditText amount=field("Contoh: 50000");amount.setInputType(8194);
-        if(edit)amount.setText(String.valueOf((long)amount0));f.addView(txt("Nominal",12,ink,true));f.addView(amount);
-        Spinner account=new Spinner(this);ArrayList<Long> ids=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
-        Cursor ac=db.semuaRekening();while(ac.moveToNext()){ids.add(ac.getLong(0));names.add(ac.getString(1)+" ("+ac.getString(2)+")");}ac.close();
+        addFormLabel(f,"Kategori");
+        styleSpinner(cat);
+        f.addView(cat,formParams());
+
+        Button addCat=small("+ Tambah kategori");
+        addCat.setTextColor(blue);
+        addCat.setBackground(shape(0xFFEAF1FF,12));
+        LinearLayout.LayoutParams addParams=new LinearLayout.LayoutParams(-1,dp(43));
+        addParams.topMargin=dp(2);addParams.bottomMargin=dp(10);
+        f.addView(addCat,addParams);
+        addCat.setOnClickListener(v->{
+            EditText e=field("Contoh: Freelance / Belanja bulanan");
+            new AlertDialog.Builder(this).setTitle("Kategori baru").setView(e)
+                .setNegativeButton("Batal",null)
+                .setPositiveButton("Simpan",(d,w)->{
+                    String value=e.getText().toString().trim();
+                    if(value.isEmpty()){toast("Nama kategori belum diisi.");return;}
+                    selectedCategory[0]=value;
+                    db.tambahKategori(type.getSelectedItem().toString(),value);load.run();
+                }).show();
+        });
+
+        EditText amount=field("Contoh: 50000");
+        amount.setInputType(8194);
+        if(edit)amount.setText(String.valueOf((long)amount0));
+        addFormLabel(f,"Nominal (Rupiah)");
+        f.addView(amount,formParams());
+
+        Spinner account=new Spinner(this);
+        ArrayList<Long> ids=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+        Cursor ac=db.semuaRekening();
+        while(ac.moveToNext()){ids.add(ac.getLong(0));names.add(ac.getString(1)+"  ·  "+ac.getString(2));}
+        ac.close();
         account.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names));
         int ai=ids.indexOf(account0);if(ai>=0)account.setSelection(ai);
-        f.addView(txt("Rekening / sumber dana",12,ink,true));f.addView(account);
-        EditText party=field("Dari siapa / untuk siapa");party.setText(party0);
-        f.addView(txt("Pihak terkait",12,ink,true));f.addView(party);
-        EditText note=field("Untuk apa transaksi ini?");note.setText(note0==null?"":note0);note.setMinLines(2);
-        f.addView(txt("Keterangan / tujuan",12,ink,true));f.addView(note);
-        EditText date=field("YYYY-MM-DD");date.setText(date0);f.addView(txt("Tanggal",12,ink,true));f.addView(date);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(edit?"Edit transaksi":"Transaksi baru").setView(f)
-            .setNegativeButton("Batal",null).setPositiveButton("Simpan",null).create();
-        dialog.setOnShowListener(x->dialog.getButton(-1).setOnClickListener(v->{
-            try{double val=Double.parseDouble(amount.getText().toString().trim().replace(".","").replace(",",""));
-                String dt=date.getText().toString().trim();
-                if(val<=0||!dt.matches("\\d{4}-\\d{2}-\\d{2}")||ids.isEmpty()||cat.getSelectedItem()==null)throw new Exception();
-                String t=type.getSelectedItem().toString();long acc=ids.get(account.getSelectedItemPosition());
-                boolean ok=edit?db.ubah(id,t,cat.getSelectedItem().toString(),val,note.getText().toString(),dt,party.getText().toString(),acc)>0:
-                    db.tambah(t,cat.getSelectedItem().toString(),val,note.getText().toString(),dt,party.getText().toString(),acc)>0;
-                if(!ok)throw new Exception();dialog.dismiss();show(page.equals("Transaksi")?"Transaksi":"Beranda");
-            }catch(Exception e){toast("Periksa nominal, tanggal, dan rekening.");}
-        }));dialog.show();
+        styleSpinner(account);
+        addFormLabel(f,"Rekening / sumber dana");
+        f.addView(account,formParams());
+
+        EditText note=field("Contoh: Belanja bulanan, bayar listrik...");
+        note.setText(note0==null?"":note0);note.setMinLines(2);
+        note.setGravity(Gravity.TOP|Gravity.START);
+        addFormLabel(f,"Keterangan / tujuan");
+        f.addView(note,formParams());
+
+        EditText date=field("YYYY-MM-DD");date.setText(date0);
+        addFormLabel(f,"Tanggal transaksi");
+        f.addView(date,formParams());
+
+        ScrollView scroller=new ScrollView(this);
+        scroller.setFillViewport(false);
+        scroller.addView(f);
+        AlertDialog dialog=new AlertDialog.Builder(this)
+            .setTitle(edit?"Edit transaksi":"Transaksi baru")
+            .setView(scroller)
+            .setNegativeButton("Batal",null)
+            .setPositiveButton("Simpan",null).create();
+
+        dialog.setOnShowListener(x->{
+            dialog.getWindow().setBackgroundDrawable(shape(Color.WHITE,20));
+            dialog.getButton(-1).setTextColor(blue);
+            dialog.getButton(-2).setTextColor(muted);
+            dialog.getButton(-1).setOnClickListener(v->{
+                try{
+                    double val=Double.parseDouble(amount.getText().toString().trim().replace(".","").replace(",",""));
+                    String dt=date.getText().toString().trim();
+                    if(val<=0||!dt.matches("\\d{4}-\\d{2}-\\d{2}")||ids.isEmpty()||
+                        cat.getSelectedItem()==null||account.getSelectedItemPosition()<0)throw new Exception();
+                    String t=type.getSelectedItem().toString();
+                    long acc=ids.get(account.getSelectedItemPosition());
+                    // party0 dipertahankan saat edit agar data lama tidak hilang; form pihak terkait dihapus.
+                    boolean ok=edit?
+                        db.ubah(id,t,cat.getSelectedItem().toString(),val,note.getText().toString(),dt,party0,acc)>0:
+                        db.tambah(t,cat.getSelectedItem().toString(),val,note.getText().toString(),dt,"",acc)>0;
+                    if(!ok)throw new Exception();
+                    dialog.dismiss();show(page.equals("Transaksi")?"Transaksi":"Beranda");
+                }catch(Exception e){toast("Periksa nominal, tanggal, dan rekening.");}
+            });
+        });
+        dialog.show();
+        dialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*0.90),-2);
+    }
+
+
+    class DonutView extends View {
+        final int incomePct,expensePct;
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF oval=new RectF();
+        DonutView(Activity context,int income,int expense){
+            super(context);incomePct=income;expensePct=expense;
+        }
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float w=getWidth(),h=getHeight(),side=Math.min(w,h)-dp(12);
+            float left=(w-side)/2f,top=(h-side)/2f;
+            oval.set(left,top,left+side,top+side);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(13));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(0xFFE8EDF4);canvas.drawArc(oval,0,360,false,paint);
+            if(incomePct+expensePct>0){
+                paint.setColor(0xFF15966A);
+                canvas.drawArc(oval,-90,3.6f*incomePct,false,paint);
+                paint.setColor(0xFFE05252);
+                canvas.drawArc(oval,-90+3.6f*incomePct,3.6f*expensePct,false,paint);
+            }
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFF1D2B40);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
+            paint.setTextSize(dp(18));
+            String value=(incomePct+expensePct)==0?"0%":expensePct+"%";
+            canvas.drawText(value,w/2f,h/2f+dp(6),paint);
+            paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(dp(8));paint.setColor(0xFF78869A);
+            canvas.drawText("PENGELUARAN",w/2f,h/2f+dp(20),paint);
+        }
+    }
+
+    void addFormLabel(LinearLayout parent,String label){
+        TextView t=txt(label,12,ink,true);
+        t.setPadding(dp(2),dp(5),0,dp(5));
+        parent.addView(t);
+    }
+    LinearLayout.LayoutParams formParams(){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.bottomMargin=dp(9);return p;
+    }
+    void styleSpinner(Spinner s){
+        s.setPadding(dp(12),dp(8),dp(12),dp(8));
+        s.setBackground(shape(0xFFF0F3F8,12));
     }
 
     void reports(){
@@ -287,6 +428,7 @@ public class MainActivity extends Activity {
         v.addView(txt("Pemasukan   "+money(a),14,green,true));
         v.addView(txt("Pengeluaran "+money(b),14,red,true));
         v.addView(txt("Selisih       "+money(a-b),16,blue,true));card(v);
+        percentageCard(a,b);
     }
     void pickReport(int mode){
         Calendar c=Calendar.getInstance();
@@ -316,7 +458,8 @@ public class MainActivity extends Activity {
     }
     EditText field(String hint){
         EditText e=new EditText(this);e.setHint(hint);e.setTextSize(14);
-        e.setPadding(dp(10),dp(7),dp(10),dp(7));e.setBackground(shape(0xFFF0F3F8,9));return e;
+        e.setPadding(dp(12),dp(10),dp(12),dp(10));
+        e.setBackground(shape(0xFFF0F3F8,12));return e;
     }
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
 }
