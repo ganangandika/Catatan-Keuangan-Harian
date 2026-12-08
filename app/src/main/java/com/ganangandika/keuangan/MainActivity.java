@@ -253,6 +253,7 @@ public class MainActivity extends Activity {
         if(edit){Cursor c=db.berdasarkanId(id);if(c.moveToFirst()){
             type0=c.getString(1);cat0=c.getString(2);amount0=c.getDouble(3);note0=c.getString(4);
             date0=c.getString(5);party0=c.getString(6);account0=c.getLong(7);}c.close();}
+        final String savedParty=party0;
 
         LinearLayout f=vertical();
         f.setPadding(dp(18),dp(8),dp(18),dp(8));
@@ -355,7 +356,7 @@ public class MainActivity extends Activity {
                     long acc=ids.get(account.getSelectedItemPosition());
                     // party0 dipertahankan saat edit agar data lama tidak hilang; form pihak terkait dihapus.
                     boolean ok=edit?
-                        db.ubah(id,t,cat.getSelectedItem().toString(),val,note.getText().toString(),dt,party0,acc)>0:
+                        db.ubah(id,t,cat.getSelectedItem().toString(),val,note.getText().toString(),dt,savedParty,acc)>0:
                         db.tambah(t,cat.getSelectedItem().toString(),val,note.getText().toString(),dt,"",acc)>0;
                     if(!ok)throw new Exception();
                     dialog.dismiss();show(page.equals("Transaksi")?"Transaksi":"Beranda");
